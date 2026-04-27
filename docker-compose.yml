@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clinical-docs-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clinical_docs
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clinical_docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # MailHog captures every outbound email and exposes them in a web UI
+  # at http://localhost:8025 — ideal for exercising the OTP flow locally
+  # without wiring up a real SMTP provider.
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: clinical-docs-mail
+    restart: unless-stopped
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: clinical-docs-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+    environment:
+      ENVIRONMENT: production
+      APP_NAME: "Clinical Docs"
+      API_V1_PREFIX: /api/v1
+      HOST: 0.0.0.0
+      PORT: 8000
+      LOG_LEVEL: INFO
+
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/clinical_docs
+      DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgres@postgres:5432/clinical_docs
+      DB_ECHO: "false"
+
+      JWT_SECRET: development-secret-at-least-32-chars-long-change-me
+      JWT_ALGORITHM: HS256
+      JWT_EXPIRES_MINUTES: 60
+
+      OTP_LENGTH: 8
+      OTP_EXPIRES_MINUTES: 15
+      MAX_LOGIN_ATTEMPTS: 5
+      LOGIN_LOCKOUT_MINUTES: 15
+
+      MAIL_HOST: mailhog
+      MAIL_PORT: 1025
+      MAIL_USE_TLS: "false"
+      MAIL_FROM_NAME: "Clinical Docs"
+      MAIL_FROM_ADDRESS: no-reply@clinicaldocs.local
+
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_PATH: /app/storage/documents
+      SIGNED_URL_EXPIRES_MINUTES: 5
+
+      RATE_LIMIT_DEFAULT: 60/minute
+      RATE_LIMIT_AUTH_REQUEST: 5/minute
+      RATE_LIMIT_AUTH_LOGIN: 10/minute
+
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3001
+    ports:
+      - "8000:8000"
+    volumes:
+      - api-storage:/app/storage
+
+volumes:
+  postgres-data:
+  api-storage:

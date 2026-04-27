@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "Clinical Docs API (FastAPI)",
+    "description": "End-to-end flow against the FastAPI build: request OTP → login → list → detail → download.\n\nAfter POST /auth/login succeeds, the test script automatically captures the access token into the `accessToken` variable, so subsequent requests work without manual copying.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "clinical-docs-py-001"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000/api/v1" },
+    { "key": "cedula", "value": "1020304050" },
+    { "key": "otp", "value": "PASTE-FROM-MAILHOG" },
+    { "key": "accessToken", "value": "" },
+    { "key": "documentId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health — liveness",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+      }
+    },
+    {
+      "name": "Health — readiness",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/health/ready", "host": ["{{baseUrl}}"], "path": ["health", "ready"] }
+      }
+    },
+    {
+      "name": "Auth — Request OTP",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/auth/request-password",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "request-password"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cedula\": \"{{cedula}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Auth — Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res.access_token) {",
+              "  pm.collectionVariables.set('accessToken', res.access_token);",
+              "  console.log('accessToken saved');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cedula\": \"{{cedula}}\",\n  \"temporary_password\": \"{{otp}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Documents — List",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res.items && res.items[0]) {",
+              "  pm.collectionVariables.set('documentId', res.items[0].id);",
+              "  console.log('documentId saved:', res.items[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/documents?page=1&page_size=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["documents"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "page_size", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Documents — List filtered by type",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/documents?type=paraclinical",
+          "host": ["{{baseUrl}}"],
+          "path": ["documents"],
+          "query": [{ "key": "type", "value": "paraclinical" }]
+        }
+      }
+    },
+    {
+      "name": "Documents — Detail",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/documents/{{documentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["documents", "{{documentId}}"]
+        }
+      }
+    },
+    {
+      "name": "Documents — Signed download URL",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/documents/{{documentId}}/download",
+          "host": ["{{baseUrl}}"],
+          "path": ["documents", "{{documentId}}", "download"]
+        }
+      }
+    }
+  ]
+}
